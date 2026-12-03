@@ -1,4 +1,4 @@
-# File: screener.py | Last Modified: 2026-12-01 | Version: V1.0
+# File: screener.py | Last Modified: 2026-12-03 | Version: V1.1
 """Task 1 — build the pre-market gapper universe with the EODHD API."""
 import asyncio
 import json
@@ -72,8 +72,8 @@ async def _listen(batch: list, sem: asyncio.Semaphore) -> dict:
         ws_url = f"{config.WS_URL}?api_token={config.EODHD_API_TOKEN}"
         async with websockets.connect(ws_url, ping_interval=20, ping_timeout=10) as ws:
             try:
-                await asyncio.wait_for(ws.recv(), timeout=3)
-            except (asyncio.TimeoutError, json.JSONDecodeError):
+                await asyncio.wait_for(ws.recv(), timeout=3)  # welcome message
+            except asyncio.TimeoutError:
                 pass
             await ws.send(json.dumps({"action": "subscribe", "symbols": ",".join(batch)}))
             deadline = time.monotonic() + config.WS_LISTEN_SECS
@@ -89,13 +89,11 @@ async def _listen(batch: list, sem: asyncio.Semaphore) -> dict:
 
 async def _snapshot(tickers: list) -> dict:
     """Concurrent WebSocket snapshot of live pre-market prices."""
-    batches = [tickers[i:i + config.WS_BATCH_SIZE] for i in range(0, len(tickers), config.WS_BATCH_SIZE)]
+    size = config.WS_BATCH_SIZE
+    batches = [tickers[i:i + size] for i in range(0, len(tickers), size)]
     sem = asyncio.Semaphore(config.WS_MAX_CONCURRENT)
     results = await asyncio.gather(*(_listen(b, sem) for b in batches))
-    prices = {}
-    for result in results:
-        prices.update(result)
-    return prices
+    return {code: price for result in results for code, price in result.items()}
 
 
 def fetch_live_prices(tickers: list) -> dict:
@@ -120,10 +118,10 @@ def run_screener(**context) -> dict:
 
     gappers = df[df["gap_pct"].abs() >= config.GAP_PCT_THRESHOLD].copy()
     gappers["direction"] = gappers["gap_pct"].apply(lambda g: "UP" if g > 0 else "DOWN")
-    gappers = gappers.sort_values("gap_pct", ascending=False).round(2)
-
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    gappers.to_csv(config.DATA_DIR / config.RESULTS_FILE, index=False)
+    gappers.sort_values("gap_pct", ascending=False).round(2).to_csv(
+        config.DATA_DIR / config.RESULTS_FILE, index=False
+    )
     return {
         "up": int((gappers["direction"] == "UP").sum()),
         "down": int((gappers["direction"] == "DOWN").sum()),

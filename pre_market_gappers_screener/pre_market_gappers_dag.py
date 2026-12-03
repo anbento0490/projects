@@ -1,4 +1,4 @@
-# File: pre_market_gappers_dag.py | Last Modified: 2026-12-01 | Version: V1.0
+# File: pre_market_gappers_dag.py | Last Modified: 2026-12-03 | Version: V1.1
 """Airflow DAG — pre-market gappers screener (EODHD) plus a daily email report."""
 from datetime import timedelta
 
@@ -9,7 +9,7 @@ from airflow.operators.python import PythonOperator
 import emailer
 import screener
 
-default_args = {
+DEFAULT_ARGS = {
     "owner": "data-engineer",
     "retries": 2,
     "retry_delay": timedelta(minutes=2),
@@ -20,7 +20,7 @@ with DAG(
     schedule="0 7 * * 1-5",
     start_date=pendulum.datetime(2026, 1, 1, tz="America/New_York"),
     catchup=False,
-    default_args=default_args,
+    default_args=DEFAULT_ARGS,
     tags=["eodhd", "pre-market"],
 ) as dag:
 
