@@ -1,0 +1,6 @@
+.env
+.env_credentials
+__pycache__/
+*.pyc
+data/
+*.csv
